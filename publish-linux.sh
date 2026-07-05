@@ -8,7 +8,8 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 PROJECT="$ROOT/MarkeDitor/MarkeDitor.csproj"
 OUT="$ROOT/Publish/MarkeDitor-linux-x64"
 RID="linux-x64"
-VERSION="${VERSION:-1.0.0}"
+# Default to the csproj <Version> so the script can't drift from the project.
+VERSION="${VERSION:-$(grep -oPm1 '(?<=<Version>)[^<]+' "$PROJECT")}"
 
 rm -rf "$OUT"
 mkdir -p "$OUT"

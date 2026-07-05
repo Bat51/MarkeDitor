@@ -25,3 +25,8 @@ PLAN.md
 # .NET
 *.swp
 *.lock.json
+
+# Local scratch files (profiler dumps, editor temp state, stray npm cruft)
+package.json
+sortie*.txt
+*.save
