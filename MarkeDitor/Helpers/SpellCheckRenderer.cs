@@ -95,22 +95,29 @@ public class SpellCheckRenderer : IBackgroundRenderer
         // with each line. This bounds the segments we hand to
         // BackgroundGeometryBuilder to a single visual line, and lets us cap
         // total work as a defence against pathological inputs.
+        // Both VisualLines and _misspelled are sorted by document offset, so
+        // a single monotonically advancing index skips words above the
+        // viewport once instead of re-scanning them for every visible line.
         const int maxDraws = 200;
         int drawn = 0;
+        int wordIndex = 0;
 
         foreach (var visualLine in textView.VisualLines)
         {
             var lineStart = visualLine.FirstDocumentLine.Offset;
             var lineEnd = visualLine.LastDocumentLine.EndOffset;
 
-            foreach (var word in _misspelled)
+            while (wordIndex < _misspelled.Count &&
+                   _misspelled[wordIndex].Offset + _misspelled[wordIndex].Length <= lineStart)
+                wordIndex++;
+
+            for (var wi = wordIndex; wi < _misspelled.Count; wi++)
             {
                 if (drawn >= maxDraws) return;
-                if (word.Offset > lineEnd) break; // sorted by Offset
+                var word = _misspelled[wi];
+                if (word.Offset > lineEnd) break;
 
                 var wEnd = word.Offset + word.Length;
-                if (wEnd <= lineStart) continue;
-
                 var segStart = Math.Max(word.Offset, lineStart);
                 var segEnd = Math.Min(wEnd, lineEnd);
                 if (segEnd <= segStart) continue;

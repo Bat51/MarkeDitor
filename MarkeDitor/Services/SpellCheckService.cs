@@ -14,7 +14,10 @@ namespace MarkeDitor.Services;
 /// </summary>
 public class SpellCheckService
 {
-    private readonly List<WordList> _dictionaries = new();
+    // Replaced wholesale by Load (which may run on a background thread) and
+    // read from the UI thread — reference assignment keeps readers on a
+    // consistent snapshot without locking.
+    private List<WordList> _dictionaries = new();
     private HashSet<string> _custom = new(StringComparer.Ordinal);
 
     public bool IsReady => _dictionaries.Count > 0;
@@ -29,7 +32,7 @@ public class SpellCheckService
 
     public void Load(IEnumerable<string> languageCodes, IEnumerable<string> customWords)
     {
-        _dictionaries.Clear();
+        var dictionaries = new List<WordList>();
         var loaded = new List<string>();
 
         foreach (var lang in languageCodes)
@@ -39,13 +42,14 @@ public class SpellCheckService
             try
             {
                 var wl = WordList.CreateFromFiles(dic, aff);
-                _dictionaries.Add(wl);
+                dictionaries.Add(wl);
                 loaded.Add(lang);
             }
             catch { /* skip broken dict */ }
         }
 
         _custom = new HashSet<string>(customWords ?? Array.Empty<string>(), StringComparer.Ordinal);
+        _dictionaries = dictionaries;
         LoadedLanguages = loaded;
     }
 
@@ -67,7 +71,8 @@ public class SpellCheckService
     {
         if (string.IsNullOrEmpty(word)) yield break;
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var d in _dictionaries)
+        var dictionaries = _dictionaries;
+        foreach (var d in dictionaries)
         {
             foreach (var s in d.Suggest(word))
             {

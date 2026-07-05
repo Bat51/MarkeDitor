@@ -63,7 +63,11 @@ public class SettingsService
         {
             Directory.CreateDirectory(SettingsDir);
             var json = JsonSerializer.Serialize(Settings, new JsonSerializerOptions { WriteIndented = true });
-            File.WriteAllText(SettingsFile, json);
+            // Write-then-rename so a crash mid-write can't leave a truncated
+            // settings.json behind (rename is atomic on the same filesystem).
+            var tmp = SettingsFile + ".tmp";
+            File.WriteAllText(tmp, json);
+            File.Move(tmp, SettingsFile, overwrite: true);
             Changed?.Invoke(this, EventArgs.Empty);
         }
         catch { /* don't break the app on disk errors */ }

@@ -74,21 +74,27 @@ public static class EmojiPickerDialog
             return btn;
         }
 
-        void Populate(string filter)
+        // Build every tile once; filtering only toggles visibility, so typing
+        // in the search box doesn't churn hundreds of controls per keystroke.
+        var entries = EmojiCatalog.All;
+        var tiles = new Button[entries.Length];
+        for (var i = 0; i < entries.Length; i++)
         {
-            grid.Children.Clear();
-            IEnumerable<EmojiCatalog.Entry> source = EmojiCatalog.All;
-            if (!string.IsNullOrWhiteSpace(filter))
-            {
-                var f = filter.Trim().Trim(':').ToLowerInvariant();
-                source = source.Where(e =>
-                    e.Shortcode.ToLowerInvariant().Contains(f) ||
-                    e.Category.ToLowerInvariant().Contains(f));
-            }
-            foreach (var e in source) grid.Children.Add(MakeTile(e));
+            tiles[i] = MakeTile(entries[i]);
+            grid.Children.Add(tiles[i]);
         }
 
-        Populate(string.Empty);
+        void Populate(string filter)
+        {
+            var f = filter.Trim().Trim(':').ToLowerInvariant();
+            for (var i = 0; i < entries.Length; i++)
+            {
+                tiles[i].IsVisible = f.Length == 0 ||
+                    entries[i].Shortcode.ToLowerInvariant().Contains(f) ||
+                    entries[i].Category.ToLowerInvariant().Contains(f);
+            }
+        }
+
         search.TextChanged += (_, _) => Populate(search.Text ?? string.Empty);
 
         var scroll = new ScrollViewer

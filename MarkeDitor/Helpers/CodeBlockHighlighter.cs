@@ -27,6 +27,22 @@ public class TextMateCodeBlockPlugin : IMdAvPlugin
     public static ThemeName CurrentTheme { get; private set; } = ThemeName.DarkPlus;
     public static event Action? ThemeChanged;
 
+    // RegistryOptions parses grammar JSON from embedded resources — far too
+    // expensive to rebuild per code block per preview refresh, so all blocks
+    // share one instance, rebuilt only when the theme changes.
+    private static RegistryOptions? _sharedRegistry;
+    private static ThemeName _sharedRegistryTheme;
+
+    private static RegistryOptions GetRegistry()
+    {
+        if (_sharedRegistry == null || _sharedRegistryTheme != CurrentTheme)
+        {
+            _sharedRegistry = new RegistryOptions(CurrentTheme);
+            _sharedRegistryTheme = CurrentTheme;
+        }
+        return _sharedRegistry;
+    }
+
     public static void SetTheme(ThemeName theme)
     {
         if (CurrentTheme == theme) return;
@@ -77,7 +93,7 @@ public class TextMateCodeBlockPlugin : IMdAvPlugin
         {
             try
             {
-                registry = new RegistryOptions(CurrentTheme);
+                registry = GetRegistry();
                 tm = editor.InstallTextMate(registry);
                 var langId = MapLanguage(lang);
                 if (!string.IsNullOrEmpty(langId))
@@ -94,6 +110,8 @@ public class TextMateCodeBlockPlugin : IMdAvPlugin
         editor.DetachedFromVisualTree += (_, _) =>
         {
             ThemeChanged -= onThemeChanged;
+            try { tm?.Dispose(); } catch { }
+            tm = null;
         };
 
         var border = new Border

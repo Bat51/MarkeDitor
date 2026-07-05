@@ -37,6 +37,7 @@ public partial class MainWindow : Window
     private readonly DebounceHelper _autoSaveDebounce;
     private readonly string? _initialFilePath;
     private bool _confirmedClose;
+    private bool _closePromptOpen;
 
     public MainWindow() : this(null) { }
 
@@ -50,6 +51,7 @@ public partial class MainWindow : Window
         _fileService = new FileService();
         _dialogService = new DialogService(this);
         _viewModel = new MainViewModel(_fileService, _dialogService);
+        TabBar.ItemsSource = _viewModel.Tabs;
         _recoveryService = new RecoveryService();
         _settingsService = new SettingsService();
         _settingsService.Load();
@@ -59,7 +61,9 @@ public partial class MainWindow : Window
         ApplySettings();
         RefreshRecentMenu();
 
-        _editor = new EditorBridge(Editor);
+        // ApplySettings() above has already resolved the app theme variant,
+        // so the editor gets the matching TextMate theme from the start.
+        _editor = new EditorBridge(Editor, CurrentTextMateTheme());
         _editor.ContentChanged += OnEditorContentChanged;
         _editor.CursorPositionChanged += OnCursorPositionChanged;
         _scrollSync = new ScrollSyncHelper(Editor, Preview);
@@ -69,7 +73,8 @@ public partial class MainWindow : Window
         InitAutoCompletion();
 
         Toolbar.EditorProvider = () => _editor;
-        FileExplorer.FileActivated += (_, path) => _ = OpenFileFromExplorerAsync(path);
+        FileExplorer.FileActivated += (_, path) =>
+            _ = RunSafeAsync(() => OpenFileFromExplorerAsync(path), "Open failed");
 
         Closing += OnWindowClosing;
         Opened += OnWindowOpened;
@@ -78,6 +83,21 @@ public partial class MainWindow : Window
         // can fire, so we intercept app-level shortcuts at the window level
         // using the Tunnel strategy (fires before focused control handlers).
         AddHandler(KeyDownEvent, OnGlobalKeyDown, RoutingStrategies.Tunnel);
+    }
+
+    // Every UI entry point that awaits file I/O goes through this wrapper:
+    // an exception escaping an async void handler takes the whole process
+    // down, so failures surface as a dialog instead.
+    private async Task RunSafeAsync(Func<Task> action, string errorTitle)
+    {
+        try
+        {
+            await action();
+        }
+        catch (Exception ex)
+        {
+            await DialogHelper.ShowYesNoAsync(this, errorTitle, ex.Message, "OK", null!);
+        }
     }
 
     private async void OnGlobalKeyDown(object? sender, KeyEventArgs e)
@@ -90,15 +110,15 @@ public partial class MainWindow : Window
         {
             case Key.S when shift:
                 e.Handled = true;
-                await SaveCurrentFileAs();
+                await RunSafeAsync(SaveCurrentFileAs, "Save failed");
                 break;
             case Key.S:
                 e.Handled = true;
-                await SaveCurrentFile();
+                await RunSafeAsync(SaveCurrentFile, "Save failed");
                 break;
             case Key.O when !shift:
                 e.Handled = true;
-                await OpenFileFromMenuAsync();
+                await RunSafeAsync(OpenFileFromMenuAsync, "Open failed");
                 break;
             case Key.N when !shift:
                 e.Handled = true;
@@ -106,7 +126,8 @@ public partial class MainWindow : Window
                 break;
             case Key.W when !shift:
                 e.Handled = true;
-                if (TabBar.SelectedItem is TabItem ti) await CloseTabAsync(ti);
+                if (TabBar.SelectedItem is EditorTabViewModel currentTab)
+                    await RunSafeAsync(() => CloseTabAsync(currentTab), "Save failed");
                 break;
             case Key.OemPlus:
             case Key.Add:
@@ -137,7 +158,7 @@ public partial class MainWindow : Window
                 break;
             case Key.V when !shift && Editor.TextArea.IsKeyboardFocusWithin:
                 e.Handled = true;
-                await TryPasteAsync();
+                await RunSafeAsync(TryPasteAsync, "Paste failed");
                 break;
             case Key.E when !shift:
                 e.Handled = true;
@@ -345,7 +366,13 @@ public partial class MainWindow : Window
         if (dirtyTabs.Count == 0) return;
 
         e.Cancel = true;
-        _ = PromptUnsavedChangesAndCloseAsync(dirtyTabs);
+        if (_closePromptOpen) return;
+        _closePromptOpen = true;
+        _ = RunSafeAsync(async () =>
+        {
+            try { await PromptUnsavedChangesAndCloseAsync(dirtyTabs); }
+            finally { _closePromptOpen = false; }
+        }, "Save failed");
     }
 
     private async Task PromptUnsavedChangesAndCloseAsync(List<EditorTabViewModel> dirtyTabs)
@@ -362,8 +389,7 @@ public partial class MainWindow : Window
         {
             foreach (var tab in dirtyTabs)
             {
-                _viewModel.ActiveTab = tab;
-                SelectTabItem(tab);
+                TabBar.SelectedItem = tab;
                 if (!await SaveTabAsync(tab)) return;
             }
             _confirmedClose = true;
@@ -375,18 +401,6 @@ public partial class MainWindow : Window
                 await _recoveryService.DeleteRecoveryAsync(tab.RecoveryId);
             _confirmedClose = true;
             Close();
-        }
-    }
-
-    private void SelectTabItem(EditorTabViewModel tab)
-    {
-        foreach (var item in TabBar.Items.OfType<TabItem>())
-        {
-            if (ReferenceEquals(item.Tag, tab))
-            {
-                TabBar.SelectedItem = item;
-                return;
-            }
         }
     }
 
@@ -406,7 +420,6 @@ public partial class MainWindow : Window
             await _fileService.WriteFileAsync(tab.FilePath, tab.Content);
         }
         tab.IsDirty = false;
-        UpdateTabDisplay(tab);
         await _recoveryService.DeleteRecoveryAsync(tab.RecoveryId);
         return true;
     }
@@ -435,7 +448,6 @@ public partial class MainWindow : Window
                     IsDirty = true
                 };
                 _viewModel.Tabs.Add(tab);
-                AddTabItem(tab);
             }
             if (TabBar.Items.Count > 0)
                 TabBar.SelectedIndex = 0;
@@ -455,7 +467,6 @@ public partial class MainWindow : Window
         {
             activeTab.Content = content;
             activeTab.IsDirty = true;
-            UpdateTabDisplay(activeTab);
 
             var tabToSave = activeTab;
             _autoSaveDebounce.Debounce(() =>
@@ -521,48 +532,18 @@ public partial class MainWindow : Window
         };
 
         _viewModel.Tabs.Add(tab);
-        var tabItem = AddTabItem(tab);
-        TabBar.SelectedItem = tabItem;
+        TabBar.SelectedItem = tab;
     }
 
-    private TabItem AddTabItem(EditorTabViewModel tab)
+    private async void OnTabCloseClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
-        var headerText = new TextBlock
-        {
-            Text = tab.IsDirty ? $"{tab.FileName} *" : tab.FileName,
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 6, 0),
-        };
-        headerText.BindToResource(TextBlock.ForegroundProperty, "AppForegroundBrush");
-
-        var closeButton = new Button
-        {
-            Content = "×",
-            Padding = new Thickness(4, 0),
-            MinWidth = 18,
-            Background = Brushes.Transparent,
-            BorderThickness = new Thickness(0),
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        closeButton.BindToResource(Button.ForegroundProperty, "AppMutedTextBrush");
-        var headerPanel = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Children = { headerText, closeButton }
-        };
-        var tabItem = new TabItem
-        {
-            Header = headerPanel,
-            Tag = tab
-        };
-        closeButton.Click += async (_, _) => await CloseTabAsync(tabItem);
-        TabBar.Items.Add(tabItem);
-        return tabItem;
+        if ((sender as Control)?.DataContext is EditorTabViewModel tab)
+            await RunSafeAsync(() => CloseTabAsync(tab), "Save failed");
     }
 
-    private async Task CloseTabAsync(TabItem tabItem)
+    private async Task CloseTabAsync(EditorTabViewModel tab)
     {
-        if (tabItem.Tag is EditorTabViewModel tab && tab.IsDirty)
+        if (tab.IsDirty)
         {
             var result = await DialogHelper.ShowYesNoCancelAsync(this,
                 "Modifications non enregistrées",
@@ -579,14 +560,10 @@ public partial class MainWindow : Window
             }
         }
 
-        if (tabItem.Tag is EditorTabViewModel tabToRemove)
-        {
-            await _recoveryService.DeleteRecoveryAsync(tabToRemove.RecoveryId);
-            _viewModel.Tabs.Remove(tabToRemove);
-        }
-        TabBar.Items.Remove(tabItem);
+        await _recoveryService.DeleteRecoveryAsync(tab.RecoveryId);
+        _viewModel.Tabs.Remove(tab);
 
-        if (TabBar.Items.Count == 0)
+        if (_viewModel.Tabs.Count == 0)
             CreateNewTab();
     }
 
@@ -596,8 +573,7 @@ public partial class MainWindow : Window
         // ctor finishes wiring _editor / _viewModel), so we have to guard.
         if (TabBar == null || _editor == null || _viewModel == null) return;
 
-        if (TabBar.SelectedItem is TabItem selectedTab &&
-            selectedTab.Tag is EditorTabViewModel tab)
+        if (TabBar.SelectedItem is EditorTabViewModel tab)
         {
             _viewModel.ActiveTab = tab;
             _editor.SetContent(tab.Content);
@@ -615,7 +591,7 @@ public partial class MainWindow : Window
         => CreateNewTab();
 
     private async void OnOpenFile(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
-        => await OpenFileFromMenuAsync();
+        => await RunSafeAsync(OpenFileFromMenuAsync, "Open failed");
 
     private async Task OpenFileFromMenuAsync()
     {
@@ -632,14 +608,14 @@ public partial class MainWindow : Window
     {
         var folderPath = await _dialogService.ShowOpenFolderDialogAsync();
         if (folderPath != null)
-            FileExplorer.LoadFolder(folderPath);
+            await RunSafeAsync(() => FileExplorer.LoadFolderAsync(folderPath), "Open failed");
     }
 
     private async void OnSave(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
-        => await SaveCurrentFile();
+        => await RunSafeAsync(SaveCurrentFile, "Save failed");
 
     private async void OnSaveAs(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
-        => await SaveCurrentFileAs();
+        => await RunSafeAsync(SaveCurrentFileAs, "Save failed");
 
     private void OnExit(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
         => Close();
@@ -736,9 +712,7 @@ public partial class MainWindow : Window
 
         // Sync TextMate code-coloring with the UI theme. For "System", read the
         // resolved variant after assignment so we follow the OS preference.
-        var resolved = Application.Current?.ActualThemeVariant;
-        var isLight = resolved == Avalonia.Styling.ThemeVariant.Light;
-        var tmTheme = isLight ? ThemeName.LightPlus : ThemeName.DarkPlus;
+        var tmTheme = CurrentTextMateTheme();
         _editor?.ApplyTheme(tmTheme);
         TextMateCodeBlockPlugin.SetTheme(tmTheme);
 
@@ -749,14 +723,13 @@ public partial class MainWindow : Window
         }
 
         if (_spell != null)
-        {
-            _spell.Load(s.SpellCheckLanguages, s.CustomDictionary);
-            if (s.SpellCheckEnabled)
-                _spellRenderer?.Rescan();
-            else
-                _spellRenderer?.Clear();
-        }
+            ReloadSpellDictionaries();
     }
+
+    private static ThemeName CurrentTextMateTheme() =>
+        Application.Current?.ActualThemeVariant == Avalonia.Styling.ThemeVariant.Light
+            ? ThemeName.LightPlus
+            : ThemeName.DarkPlus;
 
     private async void OnPreferences(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
@@ -800,7 +773,8 @@ public partial class MainWindow : Window
         {
             var item = new MenuItem { Header = path };
             var captured = path;
-            item.Click += async (_, _) => await OpenFileFromExplorerAsync(captured);
+            item.Click += async (_, _) =>
+                await RunSafeAsync(() => OpenFileFromExplorerAsync(captured), "Open failed");
             menu.Items.Add(item);
         }
         menu.Items.Add(new Separator());
@@ -823,7 +797,6 @@ public partial class MainWindow : Window
     private void InitSpellCheck()
     {
         _spell = new SpellCheckService();
-        _spell.Load(_settingsService.Settings.SpellCheckLanguages, _settingsService.Settings.CustomDictionary);
 
         _spellRenderer = new SpellCheckRenderer(Editor, _spell);
         Editor.TextArea.TextView.BackgroundRenderers.Add(_spellRenderer);
@@ -832,9 +805,28 @@ public partial class MainWindow : Window
         Editor.AddHandler(PointerPressedEvent, OnEditorPointerPressed,
             Avalonia.Interactivity.RoutingStrategies.Tunnel);
 
-        // Trigger an initial scan once the document is loaded.
         Editor.Document.TextChanged += (_, _) => ScheduleSpellRescan();
-        ScheduleSpellRescan();
+        ReloadSpellDictionaries();
+    }
+
+    // Hunspell parses the whole .dic/.aff files synchronously — several
+    // hundred ms per language — so the load runs off the UI thread. Check()
+    // keeps answering against the previous dictionaries until Load swaps in
+    // the new ones, then we rescan.
+    private void ReloadSpellDictionaries()
+    {
+        var spell = _spell;
+        if (spell == null) return;
+        var langs = _settingsService.Settings.SpellCheckLanguages.ToList();
+        var custom = _settingsService.Settings.CustomDictionary.ToList();
+        Task.Run(() => spell.Load(langs, custom))
+            .ContinueWith(_ => Dispatcher.UIThread.Post(() =>
+            {
+                if (_settingsService.Settings.SpellCheckEnabled)
+                    _spellRenderer?.Rescan();
+                else
+                    _spellRenderer?.Clear();
+            }), TaskScheduler.Default);
     }
 
     private void ScheduleSpellRescan()
@@ -1015,7 +1007,6 @@ public partial class MainWindow : Window
 
         await _fileService.WriteFileAsync(tab.FilePath, tab.Content);
         tab.IsDirty = false;
-        UpdateTabDisplay(tab);
         await _recoveryService.DeleteRecoveryAsync(tab.RecoveryId);
         RegisterRecent(tab.FilePath);
     }
@@ -1032,25 +1023,9 @@ public partial class MainWindow : Window
             tab.FilePath = filePath;
             tab.FileName = Path.GetFileName(filePath);
             tab.IsDirty = false;
-            UpdateTabDisplay(tab);
             if (tab == _viewModel.ActiveTab) UpdatePreviewAssetRoot();
             await _recoveryService.DeleteRecoveryAsync(tab.RecoveryId);
             RegisterRecent(filePath);
-        }
-    }
-
-    private void UpdateTabDisplay(EditorTabViewModel tab)
-    {
-        foreach (var item in TabBar.Items.OfType<TabItem>())
-        {
-            if (ReferenceEquals(item.Tag, tab) &&
-                item.Header is StackPanel sp &&
-                sp.Children.Count > 0 &&
-                sp.Children[0] is TextBlock tb)
-            {
-                tb.Text = tab.IsDirty ? $"{tab.FileName} *" : tab.FileName;
-                break;
-            }
         }
     }
 
@@ -1062,7 +1037,7 @@ public partial class MainWindow : Window
         {
             if (existingTab.FilePath == filePath)
             {
-                SelectTabItem(existingTab);
+                TabBar.SelectedItem = existingTab;
                 return;
             }
         }

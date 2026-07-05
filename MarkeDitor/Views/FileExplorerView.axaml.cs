@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Input;
 using MarkeDitor.Models;
@@ -21,11 +22,11 @@ public partial class FileExplorerView : UserControl
         InitializeComponent();
     }
 
-    public void LoadFolder(string folderPath)
+    public async Task LoadFolderAsync(string folderPath)
     {
-        _viewModel.LoadFolder(folderPath);
         var header = this.FindControl<TextBlock>("FolderHeader");
         if (header != null) header.Text = Path.GetFileName(folderPath);
+        await _viewModel.LoadFolderAsync(folderPath);
     }
 
     private void OnFileTreeDoubleTapped(object? sender, TappedEventArgs e)

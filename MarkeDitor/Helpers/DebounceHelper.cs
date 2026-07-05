@@ -13,6 +13,7 @@ public class DebounceHelper
     public async void Debounce(Action action)
     {
         _cts?.Cancel();
+        _cts?.Dispose();
         _cts = new CancellationTokenSource();
         var token = _cts.Token;
 

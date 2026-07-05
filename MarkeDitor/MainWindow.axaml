@@ -8,6 +8,7 @@
         xmlns:mdc="clr-namespace:Markdown.Avalonia.Controls;assembly=Markdown.Avalonia"
         xmlns:helpers="clr-namespace:MarkeDitor.Helpers"
         xmlns:views="using:MarkeDitor.Views"
+        xmlns:vm="using:MarkeDitor.ViewModels"
         mc:Ignorable="d"
         x:Class="MarkeDitor.MainWindow"
         Title="MarkeDitor"
@@ -78,7 +79,33 @@
                             Background="{DynamicResource AppPanelBrush}"
                             BorderThickness="0"
                             Padding="0"
-                            SelectionChanged="OnTabSelectionChanged"/>
+                            SelectionChanged="OnTabSelectionChanged">
+                    <TabControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:EditorTabViewModel">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{Binding DisplayName}"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,6,0"
+                                           Foreground="{DynamicResource AppForegroundBrush}"/>
+                                <Button Content="×"
+                                        Padding="4,0" MinWidth="18"
+                                        Background="Transparent"
+                                        BorderThickness="0"
+                                        VerticalAlignment="Center"
+                                        Foreground="{DynamicResource AppMutedTextBrush}"
+                                        Click="OnTabCloseClick"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </TabControl.ItemTemplate>
+                    <!-- The TabControl is only a tab strip: the shared editor
+                         below renders the active document, so the per-tab
+                         content area stays empty. -->
+                    <TabControl.ContentTemplate>
+                        <DataTemplate x:DataType="vm:EditorTabViewModel">
+                            <Panel/>
+                        </DataTemplate>
+                    </TabControl.ContentTemplate>
+                </TabControl>
 
                 <Grid x:Name="EditorPreviewGrid" Grid.Row="1">
                     <Grid.ColumnDefinitions>

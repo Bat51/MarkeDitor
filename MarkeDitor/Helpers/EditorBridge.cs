@@ -28,12 +28,12 @@ public class EditorBridge
     public event EventHandler<string>? ContentChanged;
     public event EventHandler<CursorPosition>? CursorPositionChanged;
 
-    public EditorBridge(TextEditor editor)
+    public EditorBridge(TextEditor editor, ThemeName initialTheme = ThemeName.DarkPlus)
     {
         _editor = editor;
         SearchPanel.Install(editor);
 
-        _registryOptions = new RegistryOptions(ThemeName.DarkPlus);
+        _registryOptions = new RegistryOptions(initialTheme);
         _textMate = editor.InstallTextMate(_registryOptions);
         _textMate.SetGrammar(_registryOptions.GetScopeByLanguageId("markdown"));
 

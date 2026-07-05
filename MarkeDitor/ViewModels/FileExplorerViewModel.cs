@@ -15,14 +15,26 @@ public partial class FileExplorerViewModel : ObservableObject
 
     public ObservableCollection<FileItem> Items { get; } = new();
 
-    public void LoadFolder(string folderPath)
+    public async Task LoadFolderAsync(string folderPath)
     {
         RootPath = folderPath;
         Items.Clear();
-        LoadDirectory(folderPath, Items, depth: 0);
+
+        // The recursive walk does blocking directory I/O (slow on NFS or big
+        // trees), so it runs off the UI thread against a detached list that
+        // is only attached to the bound collection once complete.
+        var items = await Task.Run(() =>
+        {
+            var list = new List<FileItem>();
+            LoadDirectory(folderPath, list, depth: 0);
+            return list;
+        });
+
+        if (RootPath != folderPath) return; // superseded by a newer load
+        foreach (var item in items) Items.Add(item);
     }
 
-    private void LoadDirectory(string path, ObservableCollection<FileItem> target, int depth)
+    private void LoadDirectory(string path, IList<FileItem> target, int depth)
     {
         if (depth >= MaxDepth)
         {
