@@ -3,42 +3,44 @@ using System.IO;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using MarkeDitor.Services;
 
 namespace MarkeDitor;
 
 public partial class App : Application
 {
-    public static string? InitialFilePath { get; private set; }
-
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
     }
 
-    public override void RegisterServices()
-    {
-        base.RegisterServices();
-    }
-
     public override void OnFrameworkInitializationCompleted()
     {
-        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
-        {
-            try
-            {
-                var path = Path.Combine(AppContext.BaseDirectory, "crash.log");
-                File.WriteAllText(path, $"{DateTime.Now}\n{e.ExceptionObject}");
-            }
-            catch { /* swallow */ }
-        };
+        InstallCrashHandlers();
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-        {
-            InitialFilePath = TryGetFilePathFromArgs(desktop.Args);
-            desktop.MainWindow = new MainWindow(InitialFilePath);
-        }
+            desktop.MainWindow = new MainWindow(TryGetFilePathFromArgs(desktop.Args));
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    // Unsaved documents are snapshotted to the recovery folder as the user
+    // types, so the priority on an unexpected exception is to keep the
+    // process (and the editor contents) alive and to leave a trace.
+    private static void InstallCrashHandlers()
+    {
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            AppLog.Error("unhandled exception (fatal)", e.ExceptionObject as Exception);
+
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            AppLog.Error("unobserved task exception", e.Exception);
+            e.SetObserved();
+        };
+
+        // Avalonia 11.0 has no dispatcher-level exception hook (it arrived
+        // in 11.1), so UI callbacks protect themselves: everything async
+        // goes through MainWindow.RunSafeAsync or DebounceHelper.
     }
 
     private static string? TryGetFilePathFromArgs(string[]? args)

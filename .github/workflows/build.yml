@@ -25,5 +25,8 @@ jobs:
       - name: Build (Release)
         run: dotnet build MarkeDitor/MarkeDitor.csproj -c Release -warnaserror
 
+      - name: Test
+        run: dotnet test MarkeDitor.Tests/MarkeDitor.Tests.csproj -c Release
+
       - name: Publish smoke test
         run: dotnet publish MarkeDitor/MarkeDitor.csproj -c Release -r ${{ matrix.rid }} --self-contained true -o publish-out

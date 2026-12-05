@@ -21,7 +21,6 @@ public class SpellCheckService
     private HashSet<string> _custom = new(StringComparer.Ordinal);
 
     public bool IsReady => _dictionaries.Count > 0;
-    public IReadOnlyList<string> LoadedLanguages { get; private set; } = Array.Empty<string>();
 
     private static readonly string[] SearchPaths =
     {
@@ -33,7 +32,6 @@ public class SpellCheckService
     public void Load(IEnumerable<string> languageCodes, IEnumerable<string> customWords)
     {
         var dictionaries = new List<WordList>();
-        var loaded = new List<string>();
 
         foreach (var lang in languageCodes)
         {
@@ -43,14 +41,12 @@ public class SpellCheckService
             {
                 var wl = WordList.CreateFromFiles(dic, aff);
                 dictionaries.Add(wl);
-                loaded.Add(lang);
             }
-            catch { /* skip broken dict */ }
+            catch (Exception ex) { AppLog.Error($"load dictionary {lang}", ex); }
         }
 
         _custom = new HashSet<string>(customWords ?? Array.Empty<string>(), StringComparer.Ordinal);
         _dictionaries = dictionaries;
-        LoadedLanguages = loaded;
     }
 
     public void AddToCustom(string word)

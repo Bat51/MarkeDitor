@@ -1,33 +1,67 @@
+using MarkeDitor.Services;
+
 namespace MarkeDitor.Helpers;
 
-public class DebounceHelper
+/// <summary>
+/// Runs an action once calls have stopped for <see cref="DelayMs"/>. The
+/// action runs on the caller's synchronization context (the UI thread when
+/// armed from it). An exception thrown by the action is logged and handed
+/// to <c>onError</c>: it never escapes, because the continuation is an
+/// async void and an escaping exception would take the process down.
+/// </summary>
+public sealed class DebounceHelper
 {
-    private readonly int _delayMs;
+    private readonly Action<Exception>? _onError;
     private CancellationTokenSource? _cts;
 
-    public DebounceHelper(int delayMs)
+    public DebounceHelper(int delayMs, Action<Exception>? onError = null)
     {
-        _delayMs = delayMs;
+        DelayMs = delayMs;
+        _onError = onError;
     }
 
-    public async void Debounce(Action action)
+    public int DelayMs { get; set; }
+
+    public bool IsPending => _cts != null;
+
+    public void Debounce(Action action) =>
+        Debounce(() => { action(); return Task.CompletedTask; });
+
+    public async void Debounce(Func<Task> action)
     {
-        _cts?.Cancel();
-        _cts?.Dispose();
-        _cts = new CancellationTokenSource();
-        var token = _cts.Token;
+        Cancel();
+        var cts = _cts = new CancellationTokenSource();
 
         try
         {
-            await Task.Delay(_delayMs, token);
-            if (!token.IsCancellationRequested)
-            {
-                action();
-            }
+            await Task.Delay(DelayMs, cts.Token);
         }
-        catch (TaskCanceledException)
+        catch (OperationCanceledException)
         {
-            // Expected when debounce is triggered again
+            return; // superseded or cancelled
         }
+
+        if (_cts != cts) return;
+        _cts = null;
+        cts.Dispose();
+
+        try
+        {
+            await action();
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("debounced action", ex);
+            try { _onError?.Invoke(ex); } catch { /* reporting must not throw */ }
+        }
+    }
+
+    public void Cancel()
+    {
+        var cts = _cts;
+        _cts = null;
+        if (cts == null) return;
+        cts.Cancel();
+        cts.Dispose();
     }
 }

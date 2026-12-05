@@ -17,30 +17,30 @@
 
     <Border Background="{DynamicResource AppPanelBrush}">
         <StackPanel Orientation="Horizontal" Spacing="0" Margin="6,4">
-            <Button Classes="tb" ToolTip.Tip="Bold (Ctrl+B)" Click="OnBold">
+            <Button Classes="tb" ToolTip.Tip="Bold (Ctrl+B)" Tag="format.bold" Click="OnCommand">
                 <TextBlock Text="B" FontWeight="Bold" FontSize="16"/>
             </Button>
-            <Button Classes="tb" ToolTip.Tip="Italic (Ctrl+I)" Click="OnItalic">
+            <Button Classes="tb" ToolTip.Tip="Italic (Ctrl+I)" Tag="format.italic" Click="OnCommand">
                 <TextBlock Text="I" FontStyle="Italic" FontSize="16"/>
             </Button>
             <Border Width="1" Background="{DynamicResource AppBorderBrush}" Margin="6,4"/>
-            <Button Classes="tb" ToolTip.Tip="Heading 1" Click="OnH1">
+            <Button Classes="tb" ToolTip.Tip="Heading 1" Tag="format.h1" Click="OnCommand">
                 <TextBlock Text="H1" FontWeight="Bold"/>
             </Button>
-            <Button Classes="tb" ToolTip.Tip="Heading 2" Click="OnH2">
+            <Button Classes="tb" ToolTip.Tip="Heading 2" Tag="format.h2" Click="OnCommand">
                 <TextBlock Text="H2" FontWeight="Bold"/>
             </Button>
-            <Button Classes="tb" ToolTip.Tip="Heading 3" Click="OnH3">
+            <Button Classes="tb" ToolTip.Tip="Heading 3" Tag="format.h3" Click="OnCommand">
                 <TextBlock Text="H3" FontWeight="Bold"/>
             </Button>
             <Border Width="1" Background="{DynamicResource AppBorderBrush}" Margin="6,4"/>
-            <Button Classes="tb" ToolTip.Tip="Insert Link (Ctrl+K)" Click="OnLink" Content="Link"/>
-            <Button Classes="tb" ToolTip.Tip="Insert Image" Click="OnImage" Content="Img"/>
+            <Button Classes="tb" ToolTip.Tip="Insert Link (Ctrl+K)" Tag="format.link" Click="OnCommand" Content="Link"/>
+            <Button Classes="tb" ToolTip.Tip="Insert Image" Tag="format.image" Click="OnCommand" Content="Img"/>
             <Border Width="1" Background="{DynamicResource AppBorderBrush}" Margin="6,4"/>
-            <Button Classes="tb" ToolTip.Tip="Code Block" Click="OnCode" Content="Code"/>
-            <Button Classes="tb" ToolTip.Tip="Bullet List" Click="OnBulletList" Content="• List"/>
-            <Button Classes="tb" ToolTip.Tip="Numbered List" Click="OnNumberList" Content="1. List"/>
-            <Button Classes="tb" ToolTip.Tip="Blockquote" Click="OnQuote" Content="❝"/>
+            <Button Classes="tb" ToolTip.Tip="Code Block" Tag="format.codeblock" Click="OnCommand" Content="Code"/>
+            <Button Classes="tb" ToolTip.Tip="Bullet List" Tag="format.bullets" Click="OnCommand" Content="• List"/>
+            <Button Classes="tb" ToolTip.Tip="Numbered List" Tag="format.numbers" Click="OnCommand" Content="1. List"/>
+            <Button Classes="tb" ToolTip.Tip="Blockquote" Tag="format.quote" Click="OnCommand" Content="❝"/>
         </StackPanel>
     </Border>
 </UserControl>

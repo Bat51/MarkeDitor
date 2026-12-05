@@ -17,6 +17,7 @@
                     <SolidColorBrush x:Key="AppCodeBackgroundBrush"   Color="#1e2229"/>
                     <SolidColorBrush x:Key="AppCodeBorderBrush"       Color="#373e47"/>
                     <SolidColorBrush x:Key="AppLinkBrush"             Color="#58a6ff"/>
+                    <SolidColorBrush x:Key="AppSelectionBrush"        Color="#58a6ff" Opacity="0.35"/>
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Light">
                     <SolidColorBrush x:Key="AppBackgroundBrush"       Color="#ffffff"/>
@@ -30,6 +31,7 @@
                     <SolidColorBrush x:Key="AppCodeBackgroundBrush"   Color="#f6f8fa"/>
                     <SolidColorBrush x:Key="AppCodeBorderBrush"       Color="#d0d7de"/>
                     <SolidColorBrush x:Key="AppLinkBrush"             Color="#0969da"/>
+                    <SolidColorBrush x:Key="AppSelectionBrush"        Color="#0969da" Opacity="0.25"/>
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
         </ResourceDictionary>

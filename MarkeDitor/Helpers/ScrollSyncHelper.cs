@@ -66,6 +66,8 @@ public class ScrollSyncHelper
 
         _preview.AddHandler(InputElement.PointerPressedEvent,
             OnPreviewPointerPressed, RoutingStrategies.Tunnel);
+        _preview.AddHandler(InputElement.PointerReleasedEvent,
+            OnPreviewPointerReleased, RoutingStrategies.Tunnel);
         _preview.AddHandler(InputElement.PointerWheelChangedEvent,
             OnPreviewWheel, RoutingStrategies.Tunnel);
 
@@ -195,6 +197,12 @@ public class ScrollSyncHelper
         for (int i = 1; i <= doc.LineCount; i++)
         {
             var line = doc.GetLineByNumber(i);
+            if (line.Length == 0) continue;
+            // Only lines that can be a heading or a fence are materialized:
+            // this runs after every edit, and one string per document line
+            // was most of its cost.
+            var first = doc.GetCharAt(line.Offset);
+            if (first != '#' && first != '`' && first != ' ') continue;
             var text = doc.GetText(line);
             if (FenceLineRegex.IsMatch(text))
             {
@@ -277,12 +285,31 @@ public class ScrollSyncHelper
         return firstVisualLine?.FirstDocumentLine.LineNumber ?? 1;
     }
 
+    // A plain click on the preview's text moves the editor caret to the
+    // matching place. Decided on release, so that a drag (text selection)
+    // is left alone, and limited to the rendered text: clicks on the
+    // preview's scroll bar, on a code block or on a link are not
+    // navigation gestures.
+    private Point? _pressPoint;
+
     private void OnPreviewPointerPressed(object? sender, PointerPressedEventArgs e)
     {
+        _pressPoint = e.GetCurrentPoint(_preview).Properties.IsLeftButtonPressed && IsPreviewText(e.Source)
+            ? e.GetPosition(_preview)
+            : null;
+    }
+
+    private void OnPreviewPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        var press = _pressPoint;
+        _pressPoint = null;
+        if (press == null || e.InitialPressMouseButton != MouseButton.Left) return;
+
+        var moved = e.GetPosition(_preview) - press.Value;
+        if (Math.Abs(moved.X) > 4 || Math.Abs(moved.Y) > 4) return; // a drag
+
         TryHookPreview();
         if (_previewScroll == null) return;
-        var properties = e.GetCurrentPoint(_preview).Properties;
-        if (!properties.IsLeftButtonPressed) return;
 
         var pos = e.GetPosition(_previewScroll);
         var totalH = _previewScroll.Extent.Height;
@@ -299,5 +326,16 @@ public class ScrollSyncHelper
         _editor.ScrollToLine(targetLine);
         var line = _editor.Document.GetLineByNumber(targetLine);
         _editor.CaretOffset = line.Offset;
+    }
+
+    private static bool IsPreviewText(object? source)
+    {
+        for (var v = source as Visual; v != null; v = v.GetVisualParent())
+        {
+            if (v is Avalonia.Controls.Primitives.ScrollBar or TextEditor or Button) return false;
+            if (v is CTextBlock) return true;
+            if (v is MarkdownScrollViewer) return false;
+        }
+        return false;
     }
 }

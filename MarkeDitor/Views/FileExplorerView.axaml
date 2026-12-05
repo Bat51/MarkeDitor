@@ -13,7 +13,8 @@
                   Background="Transparent"
                   Foreground="{DynamicResource AppForegroundBrush}"
                   ItemsSource="{Binding Items}"
-                  DoubleTapped="OnFileTreeDoubleTapped">
+                  DoubleTapped="OnFileTreeDoubleTapped"
+                  KeyDown="OnFileTreeKeyDown">
             <TreeView.ItemTemplate>
                 <TreeDataTemplate ItemsSource="{Binding Children}" DataType="models:FileItem">
                     <TextBlock Text="{Binding Name}"/>

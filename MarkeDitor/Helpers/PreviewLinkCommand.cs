@@ -14,8 +14,9 @@ namespace MarkeDitor.Helpers;
 /// <summary>
 /// Replacement for Markdown.Avalonia's default hyperlink command. URLs that
 /// start with "#" are treated as in-document anchors and trigger a scroll
-/// to a matching heading in the preview tree. Everything else is handed
-/// off to the OS shell to open in the user's browser / mail client.
+/// to a matching heading in the preview tree. http(s) and mailto links
+/// open in the user's browser / mail client; relative links to Markdown
+/// files open in a tab; anything else is ignored.
 /// </summary>
 public class PreviewLinkCommand : ICommand
 {
@@ -45,14 +46,50 @@ public class PreviewLinkCommand : ICommand
             return;
         }
 
+        // Only web and mail links go to the OS. Anything else would be
+        // handed to the shell as-is: in a Markdown file from an untrusted
+        // source, a link to an executable or a network share would then
+        // run or connect on a single click.
+        if (Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            && uri.Scheme is "http" or "https" or "mailto")
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo { FileName = uri.AbsoluteUri, UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                Services.AppLog.Error($"open link {url}", ex);
+            }
+            return;
+        }
+
+        // A relative link to another Markdown file opens it in a tab.
+        var path = ResolveLocalMarkdown(url);
+        if (path != null) OpenDocumentRequested?.Invoke(this, path);
+    }
+
+    /// <summary>Folder of the document being previewed; relative links resolve against it.</summary>
+    public string? DocumentDirectory { get; set; }
+
+    /// <summary>A link to a local Markdown file was clicked (full path).</summary>
+    public event EventHandler<string>? OpenDocumentRequested;
+
+    private string? ResolveLocalMarkdown(string url)
+    {
+        if (string.IsNullOrEmpty(DocumentDirectory)) return null;
+        var target = url.Split('#')[0];
+        if (target.Length == 0 || target.Contains("://")) return null;
         try
         {
-            Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
+            var full = System.IO.Path.GetFullPath(
+                System.IO.Path.Combine(DocumentDirectory, Uri.UnescapeDataString(target)));
+            var ext = System.IO.Path.GetExtension(full).ToLowerInvariant();
+            return ext is ".md" or ".markdown" && System.IO.File.Exists(full) ? full : null;
         }
         catch
         {
-            // The user clicked a link the OS couldn't open. Nothing useful
-            // we can do beyond not crashing.
+            return null;
         }
     }
 

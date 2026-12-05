@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using Avalonia.Input;
 using Avalonia.Media;
 using AvaloniaEdit;
@@ -26,14 +23,53 @@ public class WordCompletionData : ICompletionData
 }
 
 /// <summary>
-/// Triggers AvaloniaEdit's CompletionWindow with words extracted from the
-/// current document once the user has typed a configurable minimum number
-/// of characters at the end of a word.
+/// The completion popup in two flavours. Opened by typing it is
+/// <em>passive</em>: this is a prose editor, so the popup must not get in
+/// the way of writing. Only Tab accepts the suggestion; arrows, Enter,
+/// Page Up/Down, Home and End keep their normal meaning and dismiss it.
+/// Opened on request (Ctrl+Space) it is fully interactive.
+/// </summary>
+public sealed class WordCompletionWindow : CompletionWindow
+{
+    public WordCompletionWindow(TextArea textArea) : base(textArea) { }
+
+    // Styled as the stock CompletionWindow.
+    protected override Type StyleKeyOverride => typeof(CompletionWindow);
+
+    public bool Passive { get; set; }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (Passive && e.Key is not (Key.Tab or Key.Escape))
+        {
+            // Left unhandled: the key goes on to the editor.
+            if (e.Key is Key.Up or Key.Down or Key.PageUp or Key.PageDown
+                or Key.Home or Key.End or Key.Enter)
+                Hide();
+            return;
+        }
+        base.OnKeyDown(e);
+    }
+}
+
+/// <summary>
+/// Suggests words already present in the document once the user has typed
+/// a configurable minimum number of characters of a word.
 /// </summary>
 public class WordCompletionProvider
 {
+    private const int CacheLifetimeMs = 3000;
+
     private readonly TextEditor _editor;
-    private CompletionWindow? _window;
+    private WordCompletionWindow? _window;
+
+    // Distinct words of the document, rebuilt at most every few seconds:
+    // reading and tokenizing the whole text on every keystroke does not
+    // scale with the document.
+    private List<string> _words = new();
+    private TextDocument? _wordsDocument;
+    private long _wordsBuiltAt;
+
     public bool Enabled { get; set; } = true;
     public int MinChars { get; set; } = 4;
 
@@ -41,6 +77,8 @@ public class WordCompletionProvider
     {
         _editor = editor;
         _editor.TextArea.TextEntered += OnTextEntered;
+        // A popup must not survive a switch to another tab's document.
+        _editor.DocumentChanged += (_, _) => _window?.Hide();
     }
 
     private void OnTextEntered(object? sender, TextInputEventArgs e)
@@ -54,7 +92,11 @@ public class WordCompletionProvider
 
     public void ShowManual()
     {
-        if (_window != null) return;
+        if (_window != null)
+        {
+            _window.Passive = false; // promote the passive popup
+            return;
+        }
         TryShow(triggeredManually: true);
     }
 
@@ -64,13 +106,12 @@ public class WordCompletionProvider
         if (prefix.Length == 0) return;
         if (!triggeredManually && prefix.Length < MinChars) return;
 
-        var suggestions = ExtractWords(_editor.Document.Text, prefix)
-            .Take(50)
-            .ToList();
+        var suggestions = Suggest(prefix, start).Take(50).ToList();
         if (suggestions.Count == 0) return;
 
-        var win = new CompletionWindow(_editor.TextArea)
+        var win = new WordCompletionWindow(_editor.TextArea)
         {
+            Passive = !triggeredManually,
             CloseAutomatically = true,
             CloseWhenCaretAtBeginning = true,
             StartOffset = start,
@@ -80,12 +121,28 @@ public class WordCompletionProvider
         foreach (var w in suggestions)
             data.Add(new WordCompletionData(w));
 
-        // Pre-select the first suggestion so Enter and Tab insert it
-        // straight away. SelectItem(prefix) picks the best-matching entry
-        // which is usually what the user is typing toward.
+        // Pre-select the best match so Tab inserts it straight away.
         win.CompletionList.SelectItem(prefix);
 
-        win.Closed += (_, _) => _window = null;
+        // AvaloniaEdit only *hides* a completion window whose list has run
+        // out of matches (IsVisible = false): it stays open, keeps its
+        // stacked input handler and swallows Up/Down/PageUp/Home... until
+        // Escape is pressed, with nothing on screen to explain why. Close it
+        // for real instead. Subscribed after the window's own caret handler
+        // (wired in its constructor), so the list is already re-filtered.
+        void CloseWhenEmpty(object? sender, EventArgs e)
+        {
+            if (win.CompletionList.ListBox is { ItemCount: 0 })
+                win.Hide();
+        }
+
+        var caret = _editor.TextArea.Caret;
+        caret.PositionChanged += CloseWhenEmpty;
+        win.Closed += (_, _) =>
+        {
+            caret.PositionChanged -= CloseWhenEmpty;
+            if (_window == win) _window = null;
+        };
         _window = win;
         win.Show();
     }
@@ -100,28 +157,42 @@ public class WordCompletionProvider
         return (start, doc.GetText(start, caret - start));
     }
 
+    private IEnumerable<string> Suggest(string prefix, int prefixOffset)
+    {
+        var doc = _editor.Document;
+        var now = Environment.TickCount64;
+        if (_wordsDocument != doc || now - _wordsBuiltAt > CacheLifetimeMs)
+        {
+            _words = ExtractWords(doc.Text, skipWordAt: prefixOffset);
+            _wordsDocument = doc;
+            _wordsBuiltAt = now;
+        }
+
+        foreach (var word in _words)
+            if (word.Length > prefix.Length
+                && word.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                yield return word;
+    }
+
     private static bool IsWordChar(char c) =>
         char.IsLetterOrDigit(c) || c == '\'' || c == '’' || c == '-' || c == '_';
 
-    private static IEnumerable<string> ExtractWords(string text, string prefix)
+    // Distinct words in order of first appearance, case preserved. The word
+    // being typed (at skipWordAt) is left out: it is not a suggestion yet.
+    private static List<string> ExtractWords(string text, int skipWordAt)
     {
-        if (string.IsNullOrEmpty(text)) yield break;
+        var words = new List<string>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        seen.Add(prefix); // don't suggest the user's own current input
-
         var i = 0;
         while (i < text.Length)
         {
             if (!char.IsLetter(text[i])) { i++; continue; }
             var s = i;
             while (i < text.Length && IsWordChar(text[i])) i++;
-            var len = i - s;
-            if (len <= prefix.Length) continue;
-            var word = text.Substring(s, len);
-            if (!word.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
-            // Preserve case of the source occurrence; users rarely want to be told
-            // their lowercase prefix match is identical except for case.
-            if (seen.Add(word)) yield return word;
+            if (s == skipWordAt || i - s < 2) continue;
+            var word = text.Substring(s, i - s);
+            if (seen.Add(word)) words.Add(word);
         }
+        return words;
     }
 }

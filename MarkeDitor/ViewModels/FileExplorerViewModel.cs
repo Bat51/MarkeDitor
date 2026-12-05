@@ -66,7 +66,9 @@ public partial class FileExplorerViewModel : ObservableObject
                 }
             }
 
-            foreach (var file in Directory.GetFiles(path, "*.md").OrderBy(f => Path.GetFileName(f)))
+            foreach (var file in Directory.GetFiles(path)
+                         .Where(f => Path.GetExtension(f).ToLowerInvariant() is ".md" or ".markdown")
+                         .OrderBy(f => Path.GetFileName(f)))
             {
                 target.Add(new FileItem
                 {

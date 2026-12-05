@@ -13,9 +13,8 @@ namespace MarkeDitor.Helpers;
 public record MisspelledWord(int Offset, int Length, string Text);
 
 /// <summary>
-/// Draws red wavy underlines under misspelled words. We only re-scan the
-/// document on text changes (debounced upstream by the caller) and on
-/// scroll, so this stays cheap on large docs.
+/// Draws red wavy underlines under misspelled words. The document is
+/// re-scanned on text changes (debounced by the caller), off the UI thread.
 /// </summary>
 public class SpellCheckRenderer : IBackgroundRenderer
 {
@@ -25,7 +24,10 @@ public class SpellCheckRenderer : IBackgroundRenderer
     private readonly TextEditor _editor;
     private readonly SpellCheckService _spell;
     private List<MisspelledWord> _misspelled = new();
-    private int _scanLength = -1; // document length captured at last Rescan
+    // The document state the markers were computed for. They are only
+    // drawn while the editor still shows exactly that state.
+    private ITextSourceVersion? _scanVersion;
+    private CancellationTokenSource? _scanCts;
 
     public SpellCheckRenderer(TextEditor editor, SpellCheckService spell)
     {
@@ -38,36 +40,70 @@ public class SpellCheckRenderer : IBackgroundRenderer
     // re-entrant text-bounds loops in Avalonia 11.0.x.
     public KnownLayer Layer => KnownLayer.Background;
 
-    public IReadOnlyList<MisspelledWord> Misspelled => _misspelled;
-
     public void Clear()
     {
+        _scanCts?.Cancel();
         _misspelled = new List<MisspelledWord>();
-        _scanLength = -1;
+        _scanVersion = null;
         _editor.TextArea?.TextView?.InvalidateLayer(Layer);
     }
 
-    /// <summary>Re-scan the entire document and refresh markers.</summary>
-    public void Rescan()
+    /// <summary>
+    /// Re-scans the whole document off the UI thread (tokenizing and
+    /// Hunspell lookups take hundreds of ms on a large document) and applies
+    /// the result only if the document has not changed in the meantime.
+    /// A newer call supersedes one still running.
+    /// </summary>
+    public async Task RescanAsync()
     {
-        var text = _editor.Document?.Text ?? string.Empty;
-        var found = new List<MisspelledWord>();
-        if (_spell.IsReady)
+        _scanCts?.Cancel();
+        var cts = _scanCts = new CancellationTokenSource();
+        var token = cts.Token;
+
+        var doc = _editor.Document;
+        if (doc == null) return;
+        var version = doc.Version;
+        var text = doc.Text;
+        var spell = _spell;
+
+        List<MisspelledWord> found;
+        try
         {
-            foreach (var m in WordTokenizer.EnumerateWords(text))
+            found = await Task.Run(() =>
             {
-                if (!_spell.Check(m.Text))
-                    found.Add(m);
-            }
+                var list = new List<MisspelledWord>();
+                if (!spell.IsReady) return list;
+                foreach (var word in WordTokenizer.EnumerateProseWords(text))
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (!spell.Check(word.Text)) list.Add(word);
+                }
+                return list;
+            }, token);
         }
-        _scanLength = text.Length;
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (token.IsCancellationRequested || !IsCurrent(version)) return;
+        _scanVersion = version;
         _misspelled = found;
         _editor.TextArea?.TextView?.InvalidateLayer(Layer);
+    }
+
+    private bool IsCurrent(ITextSourceVersion? version)
+    {
+        var now = _editor.Document?.Version;
+        return version != null && now != null
+            && version.BelongsToSameDocumentAs(now)
+            && version.CompareAge(now) == 0;
     }
 
     /// <summary>Find the misspelled word at a given document offset, if any.</summary>
     public MisspelledWord? AtOffset(int offset)
     {
+        if (!IsCurrent(_scanVersion)) return null;
         foreach (var w in _misspelled)
             if (offset >= w.Offset && offset <= w.Offset + w.Length)
                 return w;
@@ -83,13 +119,13 @@ public class SpellCheckRenderer : IBackgroundRenderer
         var docLength = doc.TextLength;
         if (docLength == 0) return;
 
-        // Only draw when the misspelled-words list matches the current
-        // document. Between keystrokes the offsets in _misspelled refer to a
-        // *snapshot* of the text taken at the last rescan; feeding stale
-        // offsets to AvaloniaEdit's BackgroundGeometryBuilder can send
+        // Only draw when the markers match the current document state.
+        // Between keystrokes (and after a tab switch) the offsets refer to
+        // an older snapshot; feeding stale offsets to AvaloniaEdit's
+        // BackgroundGeometryBuilder can send
         // TextLineImpl.GetTextBoundsLeftToRight into an infinite loop on
         // 11.0.x. Wavy lines flicker briefly during typing — acceptable.
-        if (_scanLength != docLength) return;
+        if (!IsCurrent(_scanVersion)) return;
 
         // Iterate visible lines ourselves and intersect each misspelled word
         // with each line. This bounds the segments we hand to
@@ -160,13 +196,75 @@ public class SpellCheckRenderer : IBackgroundRenderer
 /// <summary>Letters/digits + apostrophe inside word.</summary>
 public static class WordTokenizer
 {
-    public static IEnumerable<MisspelledWord> EnumerateWords(string text)
+    public static IEnumerable<MisspelledWord> EnumerateWords(string text) =>
+        Scan(text, markdownAware: false);
+
+    /// <summary>
+    /// Words of the prose only: fenced code blocks, inline code, URLs, link
+    /// targets and HTML tags are skipped, since flagging identifiers and
+    /// addresses as misspellings is pure noise.
+    /// </summary>
+    public static IEnumerable<MisspelledWord> EnumerateProseWords(string text) =>
+        Scan(text, markdownAware: true);
+
+    private static IEnumerable<MisspelledWord> Scan(string text, bool markdownAware)
     {
         if (string.IsNullOrEmpty(text)) yield break;
         var i = 0;
+        var atLineStart = true;
+        var inFence = false;
         while (i < text.Length)
         {
-            if (!IsWordStart(text[i])) { i++; continue; }
+            var c = text[i];
+
+            if (markdownAware && atLineStart)
+            {
+                atLineStart = false;
+                var j = i;
+                while (j < text.Length && j - i < 3 && text[j] == ' ') j++;
+                var isFence = StartsWith(text, j, "```") || StartsWith(text, j, "~~~");
+                if (isFence) inFence = !inFence;
+                if (isFence || inFence)
+                {
+                    i = SkipToLineEnd(text, i);
+                    continue;
+                }
+            }
+
+            if (c == '\n')
+            {
+                atLineStart = true;
+                i++;
+                continue;
+            }
+
+            if (markdownAware)
+            {
+                if (c == '`')
+                {
+                    var close = IndexOnLine(text, i + 1, '`');
+                    i = close < 0 ? i + 1 : close + 1;
+                    continue;
+                }
+                if (c == ']' && i + 1 < text.Length && text[i + 1] == '(')
+                {
+                    var close = IndexOnLine(text, i + 2, ')');
+                    i = close < 0 ? i + 2 : close + 1;
+                    continue;
+                }
+                if (c == '<' && i + 1 < text.Length && (char.IsLetter(text[i + 1]) || text[i + 1] == '/'))
+                {
+                    var close = IndexOnLine(text, i + 1, '>');
+                    if (close >= 0) { i = close + 1; continue; }
+                }
+                if (StartsWith(text, i, "http://") || StartsWith(text, i, "https://") || StartsWith(text, i, "www."))
+                {
+                    while (i < text.Length && !char.IsWhiteSpace(text[i]) && text[i] != ')' && text[i] != '>') i++;
+                    continue;
+                }
+            }
+
+            if (!char.IsLetter(c)) { i++; continue; }
             var start = i;
             while (i < text.Length && IsWordChar(text[i], i, text)) i++;
             var len = i - start;
@@ -175,7 +273,24 @@ public static class WordTokenizer
         }
     }
 
-    private static bool IsWordStart(char c) => char.IsLetter(c);
+    private static bool StartsWith(string text, int index, string value) =>
+        string.CompareOrdinal(text, index, value, 0, value.Length) == 0;
+
+    private static int SkipToLineEnd(string text, int index)
+    {
+        var nl = text.IndexOf('\n', index);
+        return nl < 0 ? text.Length : nl;
+    }
+
+    private static int IndexOnLine(string text, int index, char target)
+    {
+        for (var i = index; i < text.Length; i++)
+        {
+            if (text[i] == target) return i;
+            if (text[i] == '\n') return -1;
+        }
+        return -1;
+    }
 
     private static bool IsWordChar(char c, int idx, string text)
     {

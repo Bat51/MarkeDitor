@@ -29,11 +29,19 @@ public partial class FileExplorerView : UserControl
         await _viewModel.LoadFolderAsync(folderPath);
     }
 
-    private void OnFileTreeDoubleTapped(object? sender, TappedEventArgs e)
+    private void OnFileTreeDoubleTapped(object? sender, TappedEventArgs e) => ActivateSelection();
+
+    private void OnFileTreeKeyDown(object? sender, KeyEventArgs e)
     {
-        if (sender is TreeView tree && tree.SelectedItem is FileItem item && !item.IsFolder)
-        {
-            FileActivated?.Invoke(this, item.FullPath);
-        }
+        if (e.Key != Key.Enter) return;
+        if (ActivateSelection()) e.Handled = true;
+    }
+
+    private bool ActivateSelection()
+    {
+        var tree = this.FindControl<TreeView>("FileTree");
+        if (tree?.SelectedItem is not FileItem { IsFolder: false } item) return false;
+        FileActivated?.Invoke(this, item.FullPath);
+        return true;
     }
 }

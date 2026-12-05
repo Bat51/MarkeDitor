@@ -17,44 +17,55 @@
         Background="{DynamicResource AppBackgroundBrush}">
 
     <Grid RowDefinitions="Auto,Auto,*,Auto">
-        <!-- Menu Bar -->
-        <Menu Grid.Row="0" Background="{DynamicResource AppPanelBrush}" Foreground="{DynamicResource AppForegroundBrush}">
+        <!-- Menu Bar. Each entry names a command (Tag) of the command
+             table built in MainWindow.Commands.cs; the shortcut shown next
+             to it is filled in from that table at startup. -->
+        <Menu Grid.Row="0" x:Name="MenuBar" Background="{DynamicResource AppPanelBrush}" Foreground="{DynamicResource AppForegroundBrush}">
             <MenuItem Header="_File">
-                <MenuItem Header="_New" InputGesture="Ctrl+N" Click="OnNewFile"/>
-                <MenuItem Header="_Open File..." InputGesture="Ctrl+O" Click="OnOpenFile"/>
-                <MenuItem Header="Open _Folder..." Click="OnOpenFolder"/>
+                <MenuItem Header="_New" Tag="file.new" Click="OnMenuCommand"/>
+                <MenuItem Header="_Open File..." Tag="file.open" Click="OnMenuCommand"/>
+                <MenuItem Header="Open _Folder..." Tag="file.openFolder" Click="OnMenuCommand"/>
                 <MenuItem x:Name="MnuRecent" Header="Open _Recent"/>
                 <Separator/>
-                <MenuItem Header="_Save" InputGesture="Ctrl+S" Click="OnSave"/>
-                <MenuItem Header="Save _As..." InputGesture="Ctrl+Shift+S" Click="OnSaveAs"/>
+                <MenuItem Header="_Save" Tag="file.save" Click="OnMenuCommand"/>
+                <MenuItem Header="Save _As..." Tag="file.saveAs" Click="OnMenuCommand"/>
+                <MenuItem Header="_Close Tab" Tag="file.close" Click="OnMenuCommand"/>
                 <Separator/>
-                <MenuItem Header="Export as _HTML..." Click="OnExportHtml"/>
+                <MenuItem Header="Export as _HTML..." Tag="file.exportHtml" Click="OnMenuCommand"/>
                 <Separator/>
-                <MenuItem Header="_Preferences..." Click="OnPreferences"/>
+                <MenuItem Header="_Preferences..." Tag="app.preferences" Click="OnMenuCommand"/>
                 <Separator/>
-                <MenuItem Header="E_xit" Click="OnExit"/>
+                <MenuItem Header="E_xit" Tag="app.exit" Click="OnMenuCommand"/>
             </MenuItem>
             <MenuItem Header="_Edit">
-                <MenuItem Header="_Undo" InputGesture="Ctrl+Z" Click="OnUndo"/>
-                <MenuItem Header="_Redo" InputGesture="Ctrl+Y" Click="OnRedo"/>
+                <MenuItem Header="_Undo" Tag="edit.undo" Click="OnMenuCommand"/>
+                <MenuItem Header="_Redo" Tag="edit.redo" Click="OnMenuCommand"/>
                 <Separator/>
-                <MenuItem Header="_Find" InputGesture="Ctrl+F" Click="OnFind"/>
+                <MenuItem Header="_Find" Tag="edit.find" Click="OnMenuCommand"/>
                 <Separator/>
-                <MenuItem Header="Copy as HTM_L" Click="OnCopyAsHtml"/>
-                <MenuItem Header="Copy _Selection as HTML" Click="OnCopySelectionAsHtml"/>
+                <MenuItem Header="_Bold" Tag="format.bold" Click="OnMenuCommand"/>
+                <MenuItem Header="_Italic" Tag="format.italic" Click="OnMenuCommand"/>
+                <MenuItem Header="Insert Lin_k" Tag="format.link" Click="OnMenuCommand"/>
+                <MenuItem Header="Insert _Emoji..." Tag="edit.emoji" Click="OnMenuCommand"/>
                 <Separator/>
-                <MenuItem Header="Insert _Emoji..." InputGesture="Ctrl+E" Click="OnInsertEmoji"/>
+                <MenuItem Header="Copy as HTM_L" Tag="edit.copyHtml" Click="OnMenuCommand"/>
+                <MenuItem Header="Copy _Selection as HTML" Tag="edit.copySelectionHtml" Click="OnMenuCommand"/>
             </MenuItem>
             <MenuItem Header="_View">
-                <MenuItem Header="File Explorer" Click="OnToggleFileExplorer"/>
-                <MenuItem Header="Preview" Click="OnTogglePreview"/>
+                <MenuItem Header="_Split: Editor and Preview" Tag="view.split" Click="OnMenuCommand"/>
+                <MenuItem Header="_Editor Only" Tag="view.editor" Click="OnMenuCommand"/>
+                <MenuItem Header="_Preview Only" Tag="view.preview" Click="OnMenuCommand"/>
+                <MenuItem Header="_Next View Mode" Tag="view.cycle" Click="OnMenuCommand"/>
                 <Separator/>
-                <MenuItem Header="Zoom _In"   InputGesture="Ctrl++" Click="OnZoomIn"/>
-                <MenuItem Header="Zoom _Out"  InputGesture="Ctrl+-" Click="OnZoomOut"/>
-                <MenuItem Header="Reset _Zoom" InputGesture="Ctrl+0" Click="OnZoomReset"/>
+                <MenuItem Header="_Full Screen" Tag="view.fullScreen" Click="OnMenuCommand"/>
+                <MenuItem Header="File E_xplorer" Tag="view.explorer" Click="OnMenuCommand"/>
+                <Separator/>
+                <MenuItem Header="Zoom _In" Tag="view.zoomIn" Click="OnMenuCommand"/>
+                <MenuItem Header="Zoom _Out" Tag="view.zoomOut" Click="OnMenuCommand"/>
+                <MenuItem Header="Reset _Zoom" Tag="view.zoomReset" Click="OnMenuCommand"/>
             </MenuItem>
             <MenuItem Header="_Help">
-                <MenuItem Header="_About MarkeDitor..." Click="OnAbout"/>
+                <MenuItem Header="_About MarkeDitor..." Tag="app.about" Click="OnMenuCommand"/>
             </MenuItem>
         </Menu>
 
@@ -71,7 +82,7 @@
 
             <views:FileExplorerView Grid.Column="0" x:Name="FileExplorer"/>
 
-            <GridSplitter Grid.Column="1" Width="2" Background="{DynamicResource AppDividerBrush}"
+            <GridSplitter Grid.Column="1" x:Name="ExplorerSplitter" Width="2" Background="{DynamicResource AppDividerBrush}"
                           ResizeDirection="Columns"/>
 
             <Grid Grid.Column="2" RowDefinitions="Auto,*">
@@ -81,7 +92,7 @@
                             Padding="0"
                             SelectionChanged="OnTabSelectionChanged">
                     <TabControl.ItemTemplate>
-                        <DataTemplate x:DataType="vm:EditorTabViewModel">
+                        <DataTemplate x:DataType="vm:DocumentViewModel">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="{Binding DisplayName}"
                                            VerticalAlignment="Center"
@@ -101,7 +112,7 @@
                          below renders the active document, so the per-tab
                          content area stays empty. -->
                     <TabControl.ContentTemplate>
-                        <DataTemplate x:DataType="vm:EditorTabViewModel">
+                        <DataTemplate x:DataType="vm:DocumentViewModel">
                             <Panel/>
                         </DataTemplate>
                     </TabControl.ContentTemplate>
@@ -123,11 +134,15 @@
                                    Foreground="{DynamicResource AppForegroundBrush}"
                                    Padding="6,8"/>
 
-                    <GridSplitter Grid.Column="1" Width="6" Background="{DynamicResource AppDividerBrush}"
+                    <GridSplitter Grid.Column="1" x:Name="PreviewSplitter" Width="6" Background="{DynamicResource AppDividerBrush}"
                                   ResizeDirection="Columns"/>
 
-                    <Border Grid.Column="2" Background="{DynamicResource AppEditorBackgroundBrush}">
-                        <md:MarkdownScrollViewer x:Name="Preview" Markdown="">
+                    <Border Grid.Column="2" x:Name="PreviewHost" Background="{DynamicResource AppEditorBackgroundBrush}">
+                        <!-- SelectionEnabled: drag to select rendered text,
+                             Ctrl+C or the context menu to copy it. -->
+                        <md:MarkdownScrollViewer x:Name="Preview" Markdown=""
+                                                 SelectionEnabled="True"
+                                                 SelectionBrush="{DynamicResource AppSelectionBrush}">
                             <md:MarkdownScrollViewer.Plugins>
                                 <md:MdAvPlugins>
                                     <md:MdAvPlugins.Plugins>
@@ -173,7 +188,7 @@
         </Grid>
 
         <!-- Status Bar -->
-        <Border Grid.Row="3" Background="{DynamicResource AppPanelBrush}" BorderBrush="{DynamicResource AppDividerBrush}" BorderThickness="0,1,0,0" Padding="8,4">
+        <Border Grid.Row="3" x:Name="StatusBar" Background="{DynamicResource AppPanelBrush}" BorderBrush="{DynamicResource AppDividerBrush}" BorderThickness="0,1,0,0" Padding="8,4">
             <Grid ColumnDefinitions="Auto,Auto,*,Auto">
                 <TextBlock x:Name="StatusPosition" Grid.Column="0"
                            Text="Ln 1, Col 1" Margin="0,0,16,0"

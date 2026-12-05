@@ -32,6 +32,10 @@ public static class PreferencesDialog
 
     public static async Task<bool> ShowAsync(Window owner, AppSettings settings)
     {
+        // The CSS editor writes straight into the settings object; if the
+        // Preferences dialog is then cancelled, that edit must not stick.
+        var cssBefore = settings.CustomExportCss;
+
         var dialog = new Window
         {
             Title = "Preferences",
@@ -139,6 +143,7 @@ public static class PreferencesDialog
         dialog.Content = root;
 
         await dialog.ShowDialog(owner);
+        if (!saved) settings.CustomExportCss = cssBefore;
         return saved;
     }
 

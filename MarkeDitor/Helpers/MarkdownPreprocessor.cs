@@ -50,8 +50,113 @@ public static class MarkdownPreprocessor
 
     public static PreprocessedMarkdown Process(string? source)
     {
-        var input = source ?? string.Empty;
         var anchors = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        // Code is literal: a `[^1]: x`, `term\n: def` or `# T {#id}` inside
+        // a fenced block or inline code must reach the preview untouched.
+        // Code spans are swapped for opaque tokens while the rewrites run.
+        var input = MaskCode(source ?? string.Empty, out var masked);
+        var result = Rewrite(input, anchors);
+        return new PreprocessedMarkdown
+        {
+            Markdown = Unmask(result, masked),
+            AnchorTargets = anchors,
+        };
+    }
+
+    private const char MaskStart = '\uE000'; // private-use: never in real text
+    private const char MaskEnd = '\uE001';
+
+    private static string MaskCode(string text, out List<string> masked)
+    {
+        masked = new List<string>();
+        if (text.IndexOf('`') < 0 && text.IndexOf("~~~", StringComparison.Ordinal) < 0)
+            return text;
+
+        var sb = new StringBuilder(text.Length);
+        var i = 0;
+        while (i < text.Length)
+        {
+            var lineEnd = text.IndexOf('\n', i);
+            if (lineEnd < 0) lineEnd = text.Length;
+
+            var fence = FenceAt(text, i, lineEnd);
+            if (fence != null)
+            {
+                // Runs to the closing fence line, or to the end of the text.
+                var end = lineEnd;
+                var j = Math.Min(lineEnd + 1, text.Length);
+                while (j < text.Length)
+                {
+                    var le = text.IndexOf('\n', j);
+                    if (le < 0) le = text.Length;
+                    end = le;
+                    var closing = FenceAt(text, j, le);
+                    if (closing != null && closing[0] == fence[0] && closing.Length >= fence.Length) break;
+                    j = Math.Min(le + 1, text.Length);
+                    if (le == text.Length) break;
+                }
+                AppendMask(sb, masked, text.Substring(i, end - i));
+                i = end;
+                continue;
+            }
+
+            // Inline code spans on this line.
+            var k = i;
+            while (k < lineEnd)
+            {
+                if (text[k] == '`')
+                {
+                    var runEnd = k;
+                    while (runEnd < lineEnd && text[runEnd] == '`') runEnd++;
+                    var run = text.Substring(k, runEnd - k);
+                    var close = text.IndexOf(run, runEnd, lineEnd - runEnd, StringComparison.Ordinal);
+                    if (close >= 0)
+                    {
+                        AppendMask(sb, masked, text.Substring(k, close + run.Length - k));
+                        k = close + run.Length;
+                        continue;
+                    }
+                    sb.Append(run);
+                    k = runEnd;
+                    continue;
+                }
+                sb.Append(text[k]);
+                k++;
+            }
+            if (lineEnd < text.Length) sb.Append('\n');
+            i = lineEnd + 1;
+        }
+        return sb.ToString();
+    }
+
+    // The fence marker (``` or ~~~, possibly longer) opening the line, if any.
+    private static string? FenceAt(string text, int lineStart, int lineEnd)
+    {
+        var j = lineStart;
+        while (j < lineEnd && j - lineStart < 3 && text[j] == ' ') j++;
+        if (j >= lineEnd || (text[j] != '`' && text[j] != '~')) return null;
+        var c = text[j];
+        var e = j;
+        while (e < lineEnd && text[e] == c) e++;
+        return e - j >= 3 ? text.Substring(j, e - j) : null;
+    }
+
+    private static void AppendMask(StringBuilder sb, List<string> masked, string code)
+    {
+        sb.Append(MaskStart).Append(masked.Count).Append(MaskEnd);
+        masked.Add(code);
+    }
+
+    private static readonly Regex MaskRegex = new("\uE000(\\d+)\uE001", RegexOptions.Compiled);
+
+    private static string Unmask(string text, List<string> masked) =>
+        masked.Count == 0
+            ? text
+            : MaskRegex.Replace(text, m => masked[int.Parse(m.Groups[1].Value)]);
+
+    private static string Rewrite(string input, Dictionary<string, string> anchors)
+    {
 
         // 1) Strip heading-id annotations and remember each id -> heading text
         // so [link](#custom-id) can later resolve via the visual tree.
@@ -86,7 +191,7 @@ public static class MarkdownPreprocessor
         });
 
         if (definitions.Count == 0)
-            return new PreprocessedMarkdown { Markdown = withoutDefs, AnchorTargets = anchors };
+            return withoutDefs;
 
         // 3) Number footnotes by the order their first reference appears so
         // the rendered numbers read naturally. Definitions never referenced
@@ -143,10 +248,6 @@ public static class MarkdownPreprocessor
 
         anchors[FootnotesAnchor] = FootnotesHeadingText;
 
-        return new PreprocessedMarkdown
-        {
-            Markdown = sb.ToString(),
-            AnchorTargets = anchors,
-        };
+        return sb.ToString();
     }
 }

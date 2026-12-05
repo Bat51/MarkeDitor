@@ -1,11 +1,16 @@
-using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 
 namespace MarkeDitor.Helpers;
 
+/// <summary>
+/// <see cref="None"/> means the dialog was dismissed without choosing
+/// (title-bar close, Alt+F4, Escape). Callers must treat it as the
+/// non-destructive answer, never as "the other button".
+/// </summary>
 public enum DialogResult { None, Primary, Secondary, Cancel }
 
 public static class DialogHelper
@@ -17,6 +22,9 @@ public static class DialogHelper
     public static Task<DialogResult> ShowYesNoAsync(Window owner, string title, string content,
         string primaryText, string secondaryText)
         => ShowAsync(owner, title, content, primaryText, secondaryText, null);
+
+    public static Task ShowMessageAsync(Window owner, string title, string content)
+        => ShowAsync(owner, title, content, "OK", null, null);
 
     private static async Task<DialogResult> ShowAsync(Window owner, string title, string content,
         string primaryText, string? secondaryText, string? cancelText)
@@ -67,10 +75,20 @@ public static class DialogHelper
 
         if (!string.IsNullOrEmpty(cancelText))
         {
-            var cancel = new Button { Content = cancelText, MinWidth = 90, IsCancel = true };
+            var cancel = new Button { Content = cancelText, MinWidth = 90 };
             cancel.Click += (_, _) => { result = DialogResult.Cancel; dialog.Close(); };
             buttons.Children.Add(cancel);
         }
+
+        // Escape always dismisses, whatever the buttons: the result stays
+        // None (or Cancel when there is a cancel button).
+        dialog.KeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Escape) return;
+            e.Handled = true;
+            if (!string.IsNullOrEmpty(cancelText)) result = DialogResult.Cancel;
+            dialog.Close();
+        };
 
         var root = new Grid { RowDefinitions = new RowDefinitions("*,Auto") };
         Grid.SetRow(contentBlock, 0);
