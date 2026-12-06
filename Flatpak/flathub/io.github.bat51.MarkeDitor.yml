@@ -68,8 +68,8 @@ modules:
     sources:
       - type: git
         url: https://github.com/Bat51/MarkeDitor.git
-        tag: v1.1.1
-        commit: 2322dbe3c72f538c36c1bb84652c162e68aacbf3
+        tag: v1.2.0
+        commit: 2838f1776d109ac6ff24f68c6dad7cf01f992d71
       - nuget-sources.json
       - type: file
         path: markeditor.sh

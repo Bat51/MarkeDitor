@@ -47,8 +47,8 @@ modules:
           /app/share/metainfo/io.github.bat51.MarkeDitor.metainfo.xml
     sources:
       - type: archive
-        url: https://github.com/Bat51/MarkeDitor/releases/download/v1.1.1/MarkeDitor-1.1.1-linux-x64.tar.gz
-        sha256: 2d31782040ce28866dd51fec831f0a2058b6e4fa834438f4b5cfd1d866fb0052
+        url: https://github.com/Bat51/MarkeDitor/releases/download/v1.2.0/MarkeDitor-1.2.0-linux-x64.tar.gz
+        sha256: c1891dd47fc764a085032f2ac9938cce32f9f6aa630243dfc28e902773e3f3d1
         strip-components: 0
       - type: file
         path: markeditor.sh
