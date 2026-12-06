@@ -134,10 +134,17 @@
     },
     {
         "type": "file",
-        "url": "https://api.nuget.org/v3-flatcontainer/colortextblock.avalonia/11.0.2/colortextblock.avalonia.11.0.2.nupkg",
-        "sha512": "2b8a572c3480731c498ef7e9d1841209d6198b1c567005e922e324de8661b7dbee4bec8be21a36a6c9520ada27d021aa0dc25ec9375ec2030480badccfc134e6",
+        "url": "https://api.nuget.org/v3-flatcontainer/colordocument.avalonia/11.0.3/colordocument.avalonia.11.0.3.nupkg",
+        "sha512": "44fb6ef22aa17d49b28359276d238ac18ea317e129e4bbf0ce544e375aceab2950ba84d7b86e3e48f6f4900e287744db072612b13572e7d8e812326e3866737a",
         "dest": "nuget-sources",
-        "dest-filename": "colortextblock.avalonia.11.0.2.nupkg"
+        "dest-filename": "colordocument.avalonia.11.0.3.nupkg"
+    },
+    {
+        "type": "file",
+        "url": "https://api.nuget.org/v3-flatcontainer/colortextblock.avalonia/11.0.3/colortextblock.avalonia.11.0.3.nupkg",
+        "sha512": "8ce42c921c231886c07e8e047ef5549476b8dc6333452e1b46022aab8106388b72c974fb79d87d67848c3e23a6b69260451c643e20b8738741ad416bc31a43bd",
+        "dest": "nuget-sources",
+        "dest-filename": "colortextblock.avalonia.11.0.3.nupkg"
     },
     {
         "type": "file",
@@ -211,38 +218,38 @@
     },
     {
         "type": "file",
-        "url": "https://api.nuget.org/v3-flatcontainer/markdown.avalonia/11.0.2/markdown.avalonia.11.0.2.nupkg",
-        "sha512": "30cfb19622344ec92c6b2c9485781530c9bc50e31af590b46de28ad01eaa92da3325dfed186f27ecaf91bf187110f705884e11502f220a1c5d27355d0e640ed3",
+        "url": "https://api.nuget.org/v3-flatcontainer/markdown.avalonia/11.0.3/markdown.avalonia.11.0.3.nupkg",
+        "sha512": "e9df974ba20618623886971911a57f43abc4da729f8acb4c5b135b04f23541baa3dadc7c0c13d549d6105b49be021fdd1fed8bef70ca8b89764c808f789ab944",
         "dest": "nuget-sources",
-        "dest-filename": "markdown.avalonia.11.0.2.nupkg"
+        "dest-filename": "markdown.avalonia.11.0.3.nupkg"
     },
     {
         "type": "file",
-        "url": "https://api.nuget.org/v3-flatcontainer/markdown.avalonia.html/11.0.2/markdown.avalonia.html.11.0.2.nupkg",
-        "sha512": "26b91db65261fd48abb52e33dee8ddf2240ef10e445460c48bc304de25e940c05ee681f4e0ee060f04209a67a33c284d6c243fa6828e28e1854f0be3aee1fe7d",
+        "url": "https://api.nuget.org/v3-flatcontainer/markdown.avalonia.html/11.0.3/markdown.avalonia.html.11.0.3.nupkg",
+        "sha512": "c03af769e214edc6af69bd303594b64b69c08dbe9b62a1d08a22252541edea222f32d6f847e53a813b61f5c9460d0e6347cf09796768f56f06527010ba29ff63",
         "dest": "nuget-sources",
-        "dest-filename": "markdown.avalonia.html.11.0.2.nupkg"
+        "dest-filename": "markdown.avalonia.html.11.0.3.nupkg"
     },
     {
         "type": "file",
-        "url": "https://api.nuget.org/v3-flatcontainer/markdown.avalonia.svg/11.0.2/markdown.avalonia.svg.11.0.2.nupkg",
-        "sha512": "2fdd118f7af1e67f41f13b04d1cff047849988c45f79e6c98e1f8cf06ee8fbcadf4951f77139b700e4ca32085622058b9fd3b5ce1571d064f086919bcf3e815e",
+        "url": "https://api.nuget.org/v3-flatcontainer/markdown.avalonia.svg/11.0.3/markdown.avalonia.svg.11.0.3.nupkg",
+        "sha512": "2caff9aeb32655027b0b904c9226905c5ea2d9f41f16253cd319c79cfe4e710e2471e4f591f5f2def43b03447c4c1d8bbe9858ccafe5e4bd4bb07a62e40b9955",
         "dest": "nuget-sources",
-        "dest-filename": "markdown.avalonia.svg.11.0.2.nupkg"
+        "dest-filename": "markdown.avalonia.svg.11.0.3.nupkg"
     },
     {
         "type": "file",
-        "url": "https://api.nuget.org/v3-flatcontainer/markdown.avalonia.syntaxhigh/11.0.2/markdown.avalonia.syntaxhigh.11.0.2.nupkg",
-        "sha512": "0b2884d35e625856fefe7f2c514f60747a5d2762377f7c632a0bbeacda1c30f63c970d1fdd8755727ed2c289179ecb08b00ebc97227c67c99cbf466bd5b779fe",
+        "url": "https://api.nuget.org/v3-flatcontainer/markdown.avalonia.syntaxhigh/11.0.3/markdown.avalonia.syntaxhigh.11.0.3.nupkg",
+        "sha512": "de77cc3c7131abe2cf3ee4ce6c019869c008e3ff44bc2cf16c13aed3c959dd26ad996d044e708e19e744a2afbd86fa2142204bb733fc22da3c165fc9b4154089",
         "dest": "nuget-sources",
-        "dest-filename": "markdown.avalonia.syntaxhigh.11.0.2.nupkg"
+        "dest-filename": "markdown.avalonia.syntaxhigh.11.0.3.nupkg"
     },
     {
         "type": "file",
-        "url": "https://api.nuget.org/v3-flatcontainer/markdown.avalonia.tight/11.0.2/markdown.avalonia.tight.11.0.2.nupkg",
-        "sha512": "ba8a1db153c9a3cf1d64486679423c8b29df6f827de0161804165b2466a65ab794f56167732c8b55cc9ec7214078cdb10270e055345622cace8568d060fd4749",
+        "url": "https://api.nuget.org/v3-flatcontainer/markdown.avalonia.tight/11.0.3/markdown.avalonia.tight.11.0.3.nupkg",
+        "sha512": "0ed5436bfbee0e01e79ed921e27b258777e91dce100a15825406e108465c4f97d3e8cad5b63a8ef5153d850765550acd15d28f75c1c110614f1b3d1ec4ff72ea",
         "dest": "nuget-sources",
-        "dest-filename": "markdown.avalonia.tight.11.0.2.nupkg"
+        "dest-filename": "markdown.avalonia.tight.11.0.3.nupkg"
     },
     {
         "type": "file",

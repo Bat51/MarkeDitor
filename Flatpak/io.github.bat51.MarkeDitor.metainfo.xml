@@ -50,6 +50,11 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="1.2.0" date="2026-12-06">
+      <description>
+        <p>Select and copy text in the preview, new view modes (split, editor only, preview only) and a distraction-free full screen. Fixes accented letters typed with dead keys and a caret that could stay stuck after auto-completion. Each tab now keeps its own undo history, files keep their original encoding and are written atomically, and unsaved work is better protected on close and after a crash.</p>
+      </description>
+    </release>
     <release version="1.1.1" date="2026-07-25">
       <description>
         <p>Stability and performance release: file errors now show a dialog instead of crashing, spell-check rendering and dictionary loading no longer freeze the UI, faster preview code blocks and file explorer, plus Flatpak packaging and a CI build.</p>
