@@ -140,8 +140,8 @@ public partial class MainWindow
         Editor.TextArea.KeyDown += OnEditorMenuKey;
     }
 
-    // Hunspell parses the whole .dic/.aff files synchronously — several
-    // hundred ms per language — so the load runs off the UI thread. Check()
+    // Hunspell parses the whole .dic/.aff files synchronously (several
+    // hundred ms per language), so the load runs off the UI thread. Check()
     // keeps answering against the previous dictionaries until Load swaps in
     // the new ones, then we rescan.
     private void ReloadSpellDictionaries()
